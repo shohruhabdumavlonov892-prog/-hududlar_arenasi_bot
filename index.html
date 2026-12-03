@@ -3,391 +3,757 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Viloyatlar Janggi — Telegram Arena</title>
+  <title>Qopqon Arenasi — Tactical Survival</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
     body {
-      margin: 0; background: #05060a; color: #fff;
-      font-family: 'Segoe UI', Roboto, sans-serif;
+      margin: 0; background: #0a0b0d; color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden; height: 100vh; width: 100vw;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* UI Overlays */
+    .overlay {
+      position: absolute; inset: 0; background: radial-gradient(circle at center, rgba(20,24,30,0.94), rgba(7,8,10,0.99));
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      height: 100vh; overflow: hidden;
+      padding: 20px; z-index: 20; text-align: center;
     }
-    #lobby, #gameover {
-      position: absolute; inset: 0; background: rgba(5, 6, 10, 0.95);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 20px; z-index: 10; text-align: center;
+    h1 { font-size: 26px; letter-spacing: 2px; margin: 0 0 6px; color: #f59e0b; text-transform: uppercase; text-shadow: 0 2px 15px rgba(245,158,11,0.4); }
+    .subtitle { font-size: 13px; color: #94a3b8; max-width: 340px; margin-bottom: 20px; line-height: 1.4; }
+    
+    .mode-group { display: flex; gap: 10px; margin-bottom: 20px; }
+    .mode-btn {
+      background: #1e293b; border: 1px solid #334155; color: #cbd5e1;
+      padding: 10px 18px; border-radius: 8px; font-weight: 700; cursor: pointer;
     }
-    h1 { font-size: 24px; margin: 0 0 8px; color: #00ffcc; text-shadow: 0 0 15px rgba(0,255,204,0.5); }
-    p { font-size: 13px; color: #aaa; margin: 0 0 15px; }
-    .regions-grid {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
-      width: 100%; max-width: 380px; max-height: 48vh; overflow-y: auto; margin-bottom: 15px;
+    .mode-btn.active { border-color: #f59e0b; background: #451a03; color: #fbbf24; }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #f59e0b, #d97706); color: #090a0c;
+      border: none; padding: 15px 36px; border-radius: 10px;
+      font-size: 16px; font-weight: 900; letter-spacing: 1px; cursor: pointer;
+      box-shadow: 0 4px 20px rgba(245,158,11,0.4); width: 100%; max-width: 320px;
     }
-    .region-card {
-      background: #111522; border: 1px solid #222940; border-radius: 10px;
-      padding: 10px 8px; cursor: pointer; transition: 0.2s;
-    }
-    .region-card.selected {
-      border-color: #00ffcc; background: #142b2e; box-shadow: 0 0 12px rgba(0,255,204,0.3);
-    }
-    .region-name { font-weight: bold; font-size: 14px; display: block; }
-    .region-perk { font-size: 11px; color: #00ffcc; margin-top: 3px; display: block; }
-    .controls-row { display: flex; gap: 10px; margin-bottom: 15px; }
-    .count-btn {
-      background: #111522; border: 1px solid #333; color: #fff;
-      padding: 8px 16px; border-radius: 8px; font-weight: bold; cursor: pointer;
-    }
-    .count-btn.active { border-color: #ff0055; background: #2e111d; color: #ff0055; }
-    .main-btn {
-      background: linear-gradient(90deg, #00ffcc, #00b3ff); color: #05060a;
-      border: none; padding: 14px 32px; border-radius: 12px;
-      font-size: 16px; font-weight: 800; cursor: pointer; width: 100%; max-width: 380px;
-    }
-    .share-btn {
-      background: #2481cc; color: #fff; border: none; padding: 12px 24px;
-      border-radius: 12px; font-size: 15px; font-weight: bold; cursor: pointer;
-      margin-top: 10px; width: 100%; max-width: 320px;
-    }
+
+    /* HUD */
     #hud {
-      position: absolute; top: 10px; left: 15px; right: 15px;
-      display: flex; justify-content: space-between; font-size: 13px; pointer-events: none;
+      position: absolute; top: 12px; left: 12px; right: 12px;
+      display: none; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10;
     }
-    #skill-btn {
-      position: absolute; bottom: 20px; right: 20px;
-      width: 68px; height: 68px; border-radius: 50%;
-      background: radial-gradient(circle, #ff0055, #990033);
-      border: 2px solid #fff; color: #fff; font-weight: bold; font-size: 12px;
-      box-shadow: 0 0 20px rgba(255,0,85,0.6); cursor: pointer; z-index: 5;
+    .hud-box {
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(255,255,255,0.1);
+      padding: 8px 12px; border-radius: 8px; backdrop-filter: blur(4px);
     }
-    #skill-btn:disabled { opacity: 0.35; box-shadow: none; }
-    canvas { display: block; }
+    .hp-bar-bg { width: 110px; height: 8px; background: #334155; border-radius: 4px; margin-top: 4px; overflow: hidden; }
+    #hp-bar { width: 100%; height: 100%; background: #22c55e; transition: 0.15s; }
+    .money-text { color: #fbbf24; font-weight: 800; font-size: 15px; }
+    .stage-badge {
+      background: rgba(185, 28, 28, 0.85); color: #fff; font-size: 11px;
+      font-weight: 800; padding: 5px 10px; border-radius: 6px; letter-spacing: 0.5px;
+    }
+
+    /* Shop Modal */
+    #shop-modal { display: none; }
+    .shop-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      width: 100%; max-width: 360px; margin-bottom: 18px;
+    }
+    .shop-item {
+      background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+      padding: 12px 8px; cursor: pointer; transition: 0.15s;
+    }
+    .shop-item.bought { border-color: #22c55e; background: #064e3b; }
+    .shop-item h3 { margin: 0 0 4px; font-size: 14px; color: #f8fafc; }
+    .shop-item p { margin: 0 0 6px; font-size: 11px; color: #94a3b8; }
+    .price { color: #fbbf24; font-weight: bold; font-size: 13px; }
+
+    /* Mobile Touch Controls */
+    #controls {
+      position: absolute; bottom: 20px; left: 20px; right: 20px;
+      display: none; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 15;
+    }
+    #joy-zone {
+      width: 110px; height: 110px; border-radius: 50%;
+      background: rgba(255,255,255,0.06); border: 2px solid rgba(255,255,255,0.15);
+      position: relative; pointer-events: auto;
+    }
+    #joy-knob {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(245,158,11,0.8); position: absolute;
+      top: 31px; left: 31px; pointer-events: none;
+    }
+    #fire-btn {
+      width: 82px; height: 82px; border-radius: 50%;
+      background: radial-gradient(circle, #ef4444, #991b1b);
+      border: 3px solid rgba(255,255,255,0.3); color: #fff;
+      font-weight: 900; font-size: 13px; pointer-events: auto;
+      box-shadow: 0 0 25px rgba(239,68,68,0.5);
+    }
+    #fire-btn:active { transform: scale(0.92); }
   </style>
 </head>
 <body>
 
-<div id="hud" style="display:none;">
-  <div id="player-info">O‘yinchi</div>
-  <div id="alive-info">Qoldi: 4</div>
-</div>
+<canvas id="game"></canvas>
 
-<canvas id="arena"></canvas>
-<button id="skill-btn" style="display:none;">KUCH</button>
-
-<div id="lobby">
-  <h1>VILOYATLAR ARENASI</h1>
-  <p id="welcome-text">O‘z hududingizni tanlang va arenada g‘olib bo‘ling!</p>
-  
-  <div class="controls-row">
-    <button class="count-btn" onclick="setPlayers(2, this)">2 Kishi</button>
-    <button class="count-btn active" onclick="setPlayers(3, this)">3 Kishi</button>
-    <button class="count-btn" onclick="setPlayers(4, this)">4 Kishi</button>
+<div id="hud">
+  <div class="hud-box">
+    <div style="font-size:12px; font-weight:bold;" id="weapon-label">QUROL: YO‘Q (Qurolsiz)</div>
+    <div class="hp-bar-bg"><div id="hp-bar"></div></div>
   </div>
-
-  <div class="regions-grid" id="regions-list"></div>
-  <button class="main-btn" onclick="startGame()">JANGNI BOSHLASH</button>
+  <div class="stage-badge" id="stage-label">1-BOSQICH: ESHIKNI TANLANG</div>
+  <div class="hud-box" style="text-align:right;">
+    <div class="money-text" id="money-label">$0</div>
+    <div style="font-size:11px; color:#94a3b8;" id="alive-label">Tirik: 3</div>
+  </div>
 </div>
 
-<div id="gameover" style="display:none;">
-  <h1 id="winner-title">G‘OLIB!</h1>
-  <p id="winner-desc">Toshkent arenada barchani yengdi!</p>
-  <button class="main-btn" onclick="location.reload()">QAYTA O‘YNASH</button>
-  <button class="share-btn" onclick="shareResult()">Telegramda do‘stlarga ulashish</button>
+<div id="controls">
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <button id="fire-btn">OTISH</button>
+</div>
+
+<!-- Start Menu -->
+<div class="overlay" id="start-screen">
+  <h1>QOPQON ARENASI</h1>
+  <p class="subtitle">Xilvat yerto‘lada uyg‘onasiz. Oldingizda 2 ta eshik bor: qo‘rqinchli eshik ortida katta pul va maxluqlar, oddiysida esa xavfsiz yo‘l. Pul yig‘ib qurol oling va oxirgi tirik qolgan jangchi bo‘ling!</p>
+  <div class="mode-group">
+    <button class="mode-btn" onclick="setPlayers(2, this)">2 Kishi</button>
+    <button class="mode-btn active" onclick="setPlayers(3, this)">3 Kishi</button>
+    <button class="mode-btn" onclick="setPlayers(5, this)">5 Kishi</button>
+  </div>
+  <button class="btn-primary" onclick="initGame()">O‘YINNI BOSHLASH</button>
+</div>
+
+<!-- Bunker Weapon Shop -->
+<div class="overlay" id="shop-modal">
+  <h1>YASHIRIN BUNKER</h1>
+  <p class="subtitle">Yig‘ilgan pulingiz: <span id="shop-money" style="color:#fbbf24; font-weight:bold;">$0</span>. Asosiy jang oldidan qurollaning!</p>
+  <div class="shop-grid">
+    <div class="shop-item" onclick="buyWeapon('pistol', 100, this)">
+      <h3>To‘pponcha PM</h3>
+      <p>Tezkor va aniq zarba</p>
+      <div class="price">$100</div>
+    </div>
+    <div class="shop-item" onclick="buyWeapon('shotgun', 250, this)">
+      <h3>Drobovik M870</h3>
+      <p>Yaqindan 5 ta o‘q sochadi</p>
+      <div class="price">$250</div>
+    </div>
+    <div class="shop-item" onclick="buyWeapon('ak47', 400, this)">
+      <h3>Avtomat AK-47</h3>
+      <p>Yuqori tezlik va kuchli zarar</p>
+      <div class="price">$400</div>
+    </div>
+    <div class="shop-item" onclick="buyArmor(150, this)">
+      <h3>Zirhli Jilet (+50 HP)</h3>
+      <p>Qo‘shimcha himoya qatlami</p>
+      <div class="price">$150</div>
+    </div>
+  </div>
+  <button class="btn-primary" onclick="enterBattleArena()">ASOSIY JANGGA CHIQISH</button>
+</div>
+
+<!-- Game Over -->
+<div class="overlay" id="end-screen" style="display:none;">
+  <h1 id="end-title">G‘ALABA!</h1>
+  <p class="subtitle" id="end-desc">Siz arenada oxirgi tirik qoldingiz!</p>
+  <button class="btn-primary" onclick="location.reload()">QAYTA O‘YNASH</button>
 </div>
 
 <script>
   const tg = window.Telegram?.WebApp;
-  let tgUserName = "O‘yinchi";
-  if (tg) {
-    tg.ready();
-    tg.expand();
-    if (tg.initDataUnsafe?.user?.first_name) {
-      tgUserName = tg.initDataUnsafe.user.first_name;
-      document.getElementById('welcome-text').innerText = `Salom, ${tgUserName}! Hududingizni tanlang:`;
-    }
-  }
+  if (tg) { tg.ready(); tg.expand(); }
 
-  const REGIONS = [
-    { name: "Toshkent sh.", color: "#00ffcc", perk: "Giper-impuls (Tez sakrash)", mass: 1.0, speed: 0.65, skill: "dash" },
-    { name: "Samarqand", color: "#3399ff", perk: "Registon qalqoni (+35% vazn)", mass: 1.35, speed: 0.52, skill: "heavy" },
-    { name: "Buxoro", color: "#ffcc00", perk: "Oltin to‘lqin (Raqibni itarish)", mass: 1.15, speed: 0.56, skill: "shockwave" },
-    { name: "Farg‘ona", color: "#ff3399", perk: "Chaqmoq tezlik (+20% tezlik)", mass: 0.9, speed: 0.72, skill: "dash" },
-    { name: "Andijon", color: "#ff5500", perk: "Kuchli zarba (+25% turtki)", mass: 1.1, speed: 0.60, skill: "shockwave" },
-    { name: "Namangan", color: "#00ff66", perk: "Gullar qalqoni (Lazer himoya)", mass: 1.05, speed: 0.60, skill: "heavy" },
-    { name: "Qashqadaryo", color: "#ff0055", perk: "Hisor kuchi (+30% vazn)", mass: 1.3, speed: 0.54, skill: "heavy" },
-    { name: "Surxondaryo", color: "#ff8800", perk: "Boysun shiddati (Kuchli zarba)", mass: 1.2, speed: 0.58, skill: "shockwave" },
-    { name: "Xorazm", color: "#00ccff", perk: "Lazgi aylanmasi (Tez manevr)", mass: 0.95, speed: 0.68, skill: "dash" },
-    { name: "Navoiy", color: "#cc66ff", perk: "Qizilqum bo‘roni (To‘lqin)", mass: 1.1, speed: 0.58, skill: "shockwave" },
-    { name: "Jizzax", color: "#66ff33", perk: "Zomin shamoli (+18% tezlik)", mass: 0.95, speed: 0.66, skill: "dash" },
-    { name: "Sirdaryo", color: "#33ffcc", perk: "To‘lqin zarbasi (Itarish)", mass: 1.05, speed: 0.60, skill: "shockwave" },
-    { name: "Toshkent vil.", color: "#6699ff", perk: "Chorvoq muvozanati", mass: 1.15, speed: 0.58, skill: "heavy" },
-    { name: "Qoraqalpog‘iston", color: "#ff6666", perk: "Ustyurt matonati (+30% vazn)", mass: 1.3, speed: 0.54, skill: "heavy" }
-  ];
-
-  let selectedRegionIndex = 0;
-  let totalPlayers = 3;
-  let winnerRegion = "";
-
-  const regionsList = document.getElementById('regions-list');
-  REGIONS.forEach((reg, idx) => {
-    const div = document.createElement('div');
-    div.className = 'region-card' + (idx === 0 ? ' selected' : '');
-    div.innerHTML = `<span class="region-name" style="color:${reg.color}">${reg.name}</span><span class="region-perk">${reg.perk}</span>`;
-    div.onclick = () => {
-      document.querySelectorAll('.region-card').forEach(c => c.classList.remove('selected'));
-      div.classList.add('selected');
-      selectedRegionIndex = idx;
-    };
-    regionsList.appendChild(div);
-  });
-
-  function setPlayers(count, btn) {
-    totalPlayers = count;
-    document.querySelectorAll('.count-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-  }
-
-  const canvas = document.getElementById('arena');
+  const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  let size, center, arenaRadius, balls = [], laserAngle = 0, gameRunning = false;
-  let isPointerDown = false, pointerPos = { x: 0, y: 0 }, skillCooldown = 0;
-
-  function resize() {
-    size = Math.min(window.innerWidth, window.innerHeight) * 0.92;
-    canvas.width = size;
-    canvas.height = size;
-    center = { x: size / 2, y: size / 2 };
-    arenaRadius = size / 2 - 15;
-  }
+  let W, H;
+  function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
   window.addEventListener('resize', resize);
   resize();
 
-  canvas.addEventListener('pointerdown', (e) => { isPointerDown = true; updatePointer(e); });
-  window.addEventListener('pointermove', updatePointer);
-  window.addEventListener('pointerup', () => { isPointerDown = false; });
-
-  function updatePointer(e) {
-    const rect = canvas.getBoundingClientRect();
-    pointerPos.x = e.clientX - rect.left;
-    pointerPos.y = e.clientY - rect.top;
+  let playerCount = 3;
+  function setPlayers(n, btn) {
+    playerCount = n;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
   }
 
-  document.getElementById('skill-btn').onclick = () => {
-    if (skillCooldown > 0 || !gameRunning) return;
-    const player = balls.find(b => b.isPlayer && b.alive);
-    if (!player) return;
+  // Game State
+  let stage = 'menu'; // 'cell', 'corridor', 'shop', 'arena', 'end'
+  let corridorType = 'safe'; // 'scary' | 'safe'
+  let shake = 0;
 
-    if (player.skill === "dash") {
-      const angle = Math.atan2(pointerPos.y - player.y, pointerPos.x - player.x);
-      player.vx += Math.cos(angle) * 16;
-      player.vy += Math.sin(angle) * 16;
-    } else if (player.skill === "shockwave") {
-      balls.forEach(other => {
-        if (other !== player && other.alive) {
-          const dx = other.x - player.x;
-          const dy = other.y - player.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 140) {
-            const angle = Math.atan2(dy, dx);
-            other.vx += Math.cos(angle) * 15;
-            other.vy += Math.sin(angle) * 15;
-          }
-        }
-      });
-    } else if (player.skill === "heavy") {
-      player.mass += 0.8;
-      player.radius += 6;
-      setTimeout(() => { player.mass -= 0.8; player.radius -= 6; }, 3000);
-    }
-
-    skillCooldown = 240; // 4 soniya
+  const player = {
+    x: 0, y: 0, vx: 0, vy: 0, angle: -Math.PI/2,
+    hp: 100, maxHp: 100, money: 0, weapon: null,
+    fireCooldown: 0, radius: 16
   };
 
-  function startGame() {
-    document.getElementById('lobby').style.display = 'none';
-    document.getElementById('hud').style.display = 'flex';
-    document.getElementById('skill-btn').style.display = 'block';
+  let walls = [], coins = [], monsters = [], enemies = [], bullets = [], particles = [];
+  let doors = [], exitDoor = null, zoneRadius = 900;
 
-    balls = [];
-    const chosen = REGIONS[selectedRegionIndex];
-    const availableBots = REGIONS.filter((_, i) => i !== selectedRegionIndex).sort(() => Math.random() - 0.5);
-
-    for (let i = 0; i < totalPlayers; i++) {
-      const reg = i === 0 ? chosen : availableBots[i - 1];
-      const angle = (Math.PI * 2 / totalPlayers) * i - Math.PI / 2;
-      const dist = arenaRadius * 0.55;
-      balls.push({
-        x: center.x + Math.cos(angle) * dist,
-        y: center.y + Math.sin(angle) * dist,
-        vx: 0, vy: 0,
-        radius: 18 * Math.sqrt(reg.mass),
-        mass: reg.mass,
-        speed: reg.speed,
-        color: reg.color,
-        name: i === 0 ? `${tgUserName} (${reg.name})` : reg.name,
-        shortName: reg.name,
-        skill: reg.skill,
-        isPlayer: i === 0,
-        alive: true,
-        aiTimer: 0
-      });
+  // Procedural Concrete Texture
+  const floorPattern = (() => {
+    const pCanvas = document.createElement('canvas');
+    pCanvas.width = 64; pCanvas.height = 64;
+    const pCtx = pCanvas.getContext('2d');
+    pCtx.fillStyle = '#181b20';
+    pCtx.fillRect(0, 0, 64, 64);
+    pCtx.strokeStyle = '#22262e';
+    pCtx.strokeRect(0, 0, 64, 64);
+    for (let i = 0; i < 40; i++) {
+      pCtx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.15)';
+      pCtx.fillRect(Math.random()*64, Math.random()*64, 2, 2);
     }
+    return ctx.createPattern(pCanvas, 'repeat');
+  })();
 
-    document.getElementById('player-info').innerText = balls[0].name;
-    gameRunning = true;
+  function initGame() {
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('hud').style.display = 'flex';
+    document.getElementById('controls').style.display = 'flex';
+    setupCellStage();
     requestAnimationFrame(loop);
   }
 
-  function update() {
-    if (!gameRunning) return;
-    laserAngle += 0.014;
-    arenaRadius = Math.max(90, arenaRadius - 0.03);
+  // STAGE 1: Xilvat xona va 2 ta eshik
+  function setupCellStage() {
+    stage = 'cell';
+    document.getElementById('stage-label').innerText = "1-BOSQICH: ESHIKNI TANLANG";
+    player.x = 0; player.y = 120;
+    walls = [
+      { x: -180, y: -180, w: 360, h: 20 },
+      { x: -180, y: 180, w: 360, h: 20 },
+      { x: -180, y: -180, w: 20, h: 380 },
+      { x: 160, y: -180, w: 20, h: 380 }
+    ];
+    doors = [
+      { x: -110, y: -165, w: 70, h: 22, type: 'scary', label: "QO‘RQINCHLI (3x PUL)", color: '#dc2626' },
+      { x: 40, y: -165, w: 70, h: 22, type: 'safe', label: "ODDIY YO‘L (XAVFSIZ)", color: '#2563eb' }
+    ];
+    coins = []; monsters = []; enemies = []; bullets = [];
+  }
 
-    if (skillCooldown > 0) {
-      skillCooldown--;
-      const btn = document.getElementById('skill-btn');
-      btn.disabled = true;
-      btn.innerText = Math.ceil(skillCooldown / 60) + "s";
-    } else {
-      const btn = document.getElementById('skill-btn');
-      btn.disabled = false;
-      btn.innerText = "KUCH";
+  // STAGE 2: Tanlangan yo'lakda pul yig'ish
+  function setupCorridorStage(type) {
+    stage = 'corridor';
+    corridorType = type;
+    if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('heavy');
+    document.getElementById('stage-label').innerText = type === 'scary' ? "QOPQON YO‘LAK: MAXLUQLARDAN QOCHING!" : "OMBOR YO‘LAGI: PUL YIG‘ING!";
+    
+    player.x = 0; player.y = 350;
+    doors = [];
+    walls = [
+      { x: -160, y: -420, w: 20, h: 840 },
+      { x: 140, y: -420, w: 20, h: 840 },
+      { x: -160, y: 400, w: 320, h: 20 },
+      { x: -160, y: -420, w: 320, h: 20 },
+      // Ichki to'siqlar
+      { x: -140, y: 120, w: 150, h: 24 },
+      { x: -10, y: -80, w: 150, h: 24 },
+      { x: -140, y: -240, w: 130, h: 24 }
+    ];
+
+    exitDoor = { x: -45, y: -405, w: 90, h: 22, label: "BUNKERGA KIRISH" };
+
+    coins = [];
+    const coinCount = type === 'scary' ? 16 : 8;
+    const coinVal = type === 'scary' ? 45 : 25;
+    for (let i = 0; i < coinCount; i++) {
+      coins.push({
+        x: (Math.random() - 0.5) * 240,
+        y: 280 - i * (620 / coinCount),
+        value: coinVal,
+        collected: false
+      });
     }
 
-    balls.forEach(ball => {
-      if (!ball.alive) return;
-
-      if (ball.isPlayer && isPointerDown) {
-        const angle = Math.atan2(pointerPos.y - ball.y, pointerPos.x - ball.x);
-        ball.vx += Math.cos(angle) * ball.speed;
-        ball.vy += Math.sin(angle) * ball.speed;
-      } else if (!ball.isPlayer) {
-        ball.aiTimer++;
-        if (ball.aiTimer > 18) {
-          const targets = balls.filter(b => b !== ball && b.alive);
-          if (targets.length > 0) {
-            const t = targets[Math.floor(Math.random() * targets.length)];
-            const angle = Math.atan2(t.y - ball.y, t.x - ball.x) + (Math.random() - 0.5) * 0.8;
-            ball.vx += Math.cos(angle) * ball.speed;
-            ball.vy += Math.sin(angle) * ball.speed;
-          }
-          ball.aiTimer = 0;
-        }
-      }
-
-      ball.vx *= 0.96;
-      ball.vy *= 0.96;
-      ball.x += ball.vx;
-      ball.y += ball.vy;
-
-      const lx1 = center.x + Math.cos(laserAngle) * arenaRadius;
-      const ly1 = center.y + Math.sin(laserAngle) * arenaRadius;
-      const lx2 = center.x - Math.cos(laserAngle) * arenaRadius;
-      const ly2 = center.y - Math.sin(laserAngle) * arenaRadius;
-
-      const A = ball.x - lx1, B = ball.y - ly1, C = lx2 - lx1, D = ly2 - ly1;
-      const lenSq = C * C + D * D;
-      let param = lenSq !== 0 ? Math.max(0, Math.min(1, (A * C + B * D) / lenSq)) : -1;
-      const xx = lx1 + param * C, yy = ly1 + param * D;
-      const dxL = ball.x - xx, dyL = ball.y - yy;
-
-      if (Math.hypot(dxL, dyL) < ball.radius + 3) {
-        const push = Math.atan2(dyL, dxL);
-        ball.vx += Math.cos(push) * 7;
-        ball.vy += Math.sin(push) * 7;
-      }
-
-      if (Math.hypot(ball.x - center.x, ball.y - center.y) > arenaRadius) {
-        ball.alive = false;
-      }
-    });
-
-    for (let i = 0; i < balls.length; i++) {
-      for (let j = i + 1; j < balls.length; j++) {
-        const b1 = balls[i], b2 = balls[j];
-        if (!b1.alive || !b2.alive) continue;
-        const dx = b2.x - b1.x, dy = b2.y - b1.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < b1.radius + b2.radius) {
-          const nx = dx / dist, ny = dy / dist;
-          const overlap = (b1.radius + b2.radius) - dist;
-          b1.x -= nx * overlap * 0.5; b1.y -= ny * overlap * 0.5;
-          b2.x += nx * overlap * 0.5; b2.y += ny * overlap * 0.5;
-
-          const kx = b2.vx - b1.vx, ky = b2.vy - b1.vy;
-          const p = 2 * (nx * kx + ny * ky) / (b1.mass + b2.mass);
-          b1.vx += p * b2.mass * nx; b1.vy += p * b2.mass * ny;
-          b2.vx -= p * b1.mass * nx; b2.vy -= p * b1.mass * ny;
-        }
-      }
-    }
-
-    const aliveBalls = balls.filter(b => b.alive);
-    document.getElementById('alive-info').innerText = `Qoldi: ${aliveBalls.length}`;
-
-    if (aliveBalls.length <= 1) {
-      gameRunning = false;
-      const winner = aliveBalls[0];
-      winnerRegion = winner ? winner.shortName : "Hech kim";
-      document.getElementById('winner-title').innerText = winner ? `🏆 ${winner.shortName.toUpperCase()} G‘OLIB!` : "DURRANG!";
-      document.getElementById('winner-desc').innerText = winner ? `${winner.name} arenada barchani yengdi!` : "Hamma maydondan chiqib ketdi.";
-      document.getElementById('gameover').style.display = 'flex';
-      document.getElementById('skill-btn').style.display = 'none';
+    monsters = [];
+    if (type === 'scary') {
+      monsters.push({ x: -80, y: 40, vx: 2.2, vy: 0, radius: 18, minX: -120, maxX: 110 });
+      monsters.push({ x: 80, y: -160, vx: -2.6, vy: 0, radius: 18, minX: -120, maxX: 110 });
+      monsters.push({ x: 0, y: -310, vx: 2.8, vy: 0, radius: 20, minX: -120, maxX: 110 });
     }
   }
 
-  function draw() {
-    ctx.fillStyle = '#05060a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  function openShop() {
+    stage = 'shop';
+    document.getElementById('shop-money').innerText = `$${player.money}`;
+    document.getElementById('shop-modal').style.display = 'flex';
+  }
 
-    ctx.beginPath();
-    ctx.arc(center.x, center.y, arenaRadius, 0, Math.PI * 2);
-    ctx.strokeStyle = '#ff0055';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+  function buyWeapon(type, cost, el) {
+    if (player.money < cost) {
+      alert("Pulingiz yetarli emas!");
+      return;
+    }
+    player.money -= cost;
+    player.weapon = type;
+    document.getElementById('shop-money').innerText = `$${player.money}`;
+    document.getElementById('money-label').innerText = `$${player.money}`;
+    const names = { pistol: "To‘pponcha PM", shotgun: "Drobovik M870", ak47: "Avtomat AK-47" };
+    document.getElementById('weapon-label').innerText = `QUROL: ${names[type]}`;
+    el.classList.add('bought');
+  }
 
-    const lx1 = center.x + Math.cos(laserAngle) * arenaRadius;
-    const ly1 = center.y + Math.sin(laserAngle) * arenaRadius;
-    const lx2 = center.x - Math.cos(laserAngle) * arenaRadius;
-    const ly2 = center.y - Math.sin(laserAngle) * arenaRadius;
-    ctx.beginPath();
-    ctx.moveTo(lx1, ly1);
-    ctx.lineTo(lx2, ly2);
-    ctx.strokeStyle = 'rgba(0, 255, 204, 0.5)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
+  function buyArmor(cost, el) {
+    if (player.money < cost) { alert("Pulingiz yetarli emas!"); return; }
+    player.money -= cost;
+    player.maxHp += 50;
+    player.hp = player.maxHp;
+    document.getElementById('shop-money').innerText = `$${player.money}`;
+    document.getElementById('money-label').innerText = `$${player.money}`;
+    el.classList.add('bought');
+  }
 
-    balls.forEach(b => {
-      if (!b.alive) return;
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-      ctx.fillStyle = b.color;
-      ctx.shadowBlur = 15;
-      ctx.shadowColor = b.color;
-      ctx.fill();
-      ctx.restore();
+  // STAGE 3: Katta Battle Royale Jang Maydoni
+  function enterBattleArena() {
+    document.getElementById('shop-modal').style.display = 'none';
+    stage = 'arena';
+    document.getElementById('stage-label').innerText = "3-BOSQICH: OXIRGI TIRIK QOLGAN YUTADI!";
+    if (!player.weapon) {
+      player.weapon = 'knife';
+      document.getElementById('weapon-label').innerText = "QUROL: Pichoq (Yaqin jang)";
+    }
 
-      ctx.fillStyle = '#fff';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(b.shortName, b.x, b.y - b.radius - 6);
+    player.x = 0; player.y = 0;
+    exitDoor = null; monsters = []; coins = [];
+    zoneRadius = 620;
+
+    walls = [
+      { x: -650, y: -650, w: 1300, h: 30 },
+      { x: -650, y: 620, w: 1300, h: 30 },
+      { x: -650, y: -650, w: 30, h: 1300 },
+      { x: 620, y: -650, w: 30, h: 1300 },
+      // Taktik devorlar va bunkerlar
+      { x: -250, y: -250, w: 140, h: 30 },
+      { x: 110, y: -250, w: 140, h: 30 },
+      { x: -250, y: 220, w: 140, h: 30 },
+      { x: 110, y: 220, w: 140, h: 30 },
+      { x: -320, y: -60, w: 30, h: 120 },
+      { x: 290, y: -60, w: 30, h: 120 }
+    ];
+
+    enemies = [];
+    const botWeapons = ['pistol', 'shotgun', 'ak47'];
+    for (let i = 0; i < playerCount - 1; i++) {
+      const ang = (Math.PI * 2 / (playerCount - 1)) * i;
+      enemies.push({
+        x: Math.cos(ang) * 420,
+        y: Math.sin(ang) * 420,
+        hp: 100, maxHp: 100,
+        angle: ang + Math.PI,
+        weapon: botWeapons[i % botWeapons.length],
+        cooldown: 30,
+        radius: 16,
+        name: `Jangchi #${i+1}`
+      });
+    }
+  }
+
+  // Touch Joystick Logic
+  const joyZone = document.getElementById('joy-zone');
+  const joyKnob = document.getElementById('joy-knob');
+  let joyActive = false, joyVec = { x: 0, y: 0 };
+
+  joyZone.addEventListener('pointerdown', (e) => { joyActive = true; moveJoy(e); });
+  window.addEventListener('pointermove', (e) => { if (joyActive) moveJoy(e); });
+  window.addEventListener('pointerup', () => {
+    joyActive = false; joyVec = { x: 0, y: 0 };
+    joyKnob.style.transform = `translate(0px, 0px)`;
+  });
+
+  function moveJoy(e) {
+    const rect = joyZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = e.clientX - cx;
+    let dy = e.clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const maxDist = 35;
+    if (dist > maxDist) { dx = (dx / dist) * maxDist; dy = (dy / dist) * maxDist; }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyVec.x = dx / maxDist;
+    joyVec.y = dy / maxDist;
+    if (dist > 4) player.angle = Math.atan2(dy, dx);
+  }
+
+  // Keyboard support for PC testing
+  const keys = {};
+  window.addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') shoot(player, true); });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  document.getElementById('fire-btn').addEventListener('pointerdown', () => shoot(player, true));
+
+  function shoot(shooter, isPlayer) {
+    if (!shooter.weapon || shooter.fireCooldown > 0) return;
+    
+    // Auto-aim to nearest enemy if player
+    if (isPlayer && stage === 'arena' && enemies.length > 0) {
+      let nearest = null, minDist = 320;
+      enemies.forEach(en => {
+        const d = Math.hypot(en.x - shooter.x, en.y - shooter.y);
+        if (d < minDist) { minDist = d; nearest = en; }
+      });
+      if (nearest) shooter.angle = Math.atan2(nearest.y - shooter.y, nearest.x - shooter.x);
+    }
+
+    if (shooter.weapon === 'pistol') {
+      spawnBullet(shooter.x, shooter.y, shooter.angle, 11, 24, isPlayer);
+      shooter.fireCooldown = 18;
+    } else if (shooter.weapon === 'shotgun') {
+      for (let a = -0.25; a <= 0.25; a += 0.125) {
+        spawnBullet(shooter.x, shooter.y, shooter.angle + a, 10, 16, isPlayer);
+      }
+      shooter.fireCooldown = 42;
+    } else if (shooter.weapon === 'ak47') {
+      spawnBullet(shooter.x, shooter.y, shooter.angle + (Math.random()-0.5)*0.08, 13, 20, isPlayer);
+      shooter.fireCooldown = 9;
+    } else if (shooter.weapon === 'knife') {
+      spawnBullet(shooter.x, shooter.y, shooter.angle, 8, 35, isPlayer, 6);
+      shooter.fireCooldown = 25;
+    }
+
+    if (isPlayer) {
+      shake = 5;
+      if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+    }
+  }
+
+  function spawnBullet(x, y, angle, speed, dmg, isPlayer, life = 45) {
+    bullets.push({
+      x: x + Math.cos(angle) * 20,
+      y: y + Math.sin(angle) * 20,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      dmg, isPlayer, life
     });
+  }
+
+  function spawnParticles(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 1 + Math.random() * 4;
+      particles.push({ x, y, vx: Math.cos(a)*s, vy: Math.sin(a)*s, color, life: 20 });
+    }
+  }
+
+  function circleWallCollide(ent, w) {
+    const closestX = Math.max(w.x, Math.min(ent.x, w.x + w.w));
+    const closestY = Math.max(w.y, Math.min(ent.y, w.y + w.h));
+    const dx = ent.x - closestX, dy = ent.y - closestY;
+    const dist = Math.hypot(dx, dy);
+    if (dist < ent.radius) {
+      const overlap = ent.radius - dist;
+      const nx = dist === 0 ? 1 : dx / dist;
+      const ny = dist === 0 ? 0 : dy / dist;
+      ent.x += nx * overlap;
+      ent.y += ny * overlap;
+    }
+  }
+
+  function update() {
+    if (stage === 'menu' || stage === 'shop' || stage === 'end') return;
+
+    if (player.fireCooldown > 0) player.fireCooldown--;
+    if (shake > 0) shake *= 0.85;
+
+    // Player movement
+    let mx = joyVec.x, my = joyVec.y;
+    if (keys['KeyW'] || keys['ArrowUp']) my = -1;
+    if (keys['KeyS'] || keys['ArrowDown']) my = 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) mx = -1;
+    if (keys['KeyD'] || keys['ArrowRight']) mx = 1;
+    if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      if (len > 1) { mx /= len; my /= len; }
+      player.x += mx * 3.8;
+      player.y += my * 3.8;
+      if (!joyActive) player.angle = Math.atan2(my, mx);
+    }
+
+    walls.forEach(w => circleWallCollide(player, w));
+
+    // Doors check in Stage 1
+    if (stage === 'cell') {
+      doors.forEach(d => {
+        if (player.x > d.x && player.x < d.x + d.w && player.y - player.radius < d.y + d.h) {
+          setupCorridorStage(d.type);
+        }
+      });
+    }
+
+    // Corridor Stage logic
+    if (stage === 'corridor') {
+      coins.forEach(c => {
+        if (!c.collected && Math.hypot(player.x - c.x, player.y - c.y) < player.radius + 12) {
+          c.collected = true;
+          player.money += c.value;
+          spawnParticles(c.x, c.y, '#fbbf24', 10);
+          if (tg?.HapticFeedback) tg.HapticFeedback.selectionChanged();
+        }
+      });
+
+      monsters.forEach(m => {
+        m.x += m.vx;
+        if (m.x < m.minX || m.x > m.maxX) m.vx *= -1;
+        if (Math.hypot(player.x - m.x, player.y - m.y) < player.radius + m.radius) {
+          player.hp -= 1.2;
+          shake = 6;
+          spawnParticles(player.x, player.y, '#ef4444', 3);
+        }
+      });
+
+      if (exitDoor && player.x > exitDoor.x && player.x < exitDoor.x + exitDoor.w && player.y - player.radius < exitDoor.y + exitDoor.h) {
+        openShop();
+      }
+    }
+
+    // Arena Stage logic
+    if (stage === 'arena') {
+      zoneRadius = Math.max(120, zoneRadius - 0.18);
+      if (Math.hypot(player.x, player.y) > zoneRadius) {
+        player.hp -= 0.35; // Gaz zarari
+      }
+
+      enemies.forEach(en => {
+        if (en.cooldown > 0) en.cooldown--;
+        const dx = player.x - en.x, dy = player.y - en.y;
+        const dist = Math.hypot(dx, dy);
+        en.angle = Math.atan2(dy, dx);
+
+        if (dist > 140) {
+          en.x += Math.cos(en.angle) * 2.1;
+          en.y += Math.sin(en.angle) * 2.1;
+        }
+        if (Math.hypot(en.x, en.y) > zoneRadius - 20) {
+          const toCenter = Math.atan2(-en.y, -en.x);
+          en.x += Math.cos(toCenter) * 2.8;
+          en.y += Math.sin(toCenter) * 2.8;
+        }
+        walls.forEach(w => circleWallCollide(en, w));
+
+        if (dist < 280 && en.cooldown <= 0) {
+          shoot(en, false);
+        }
+      });
+    }
+
+    // Bullets update
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.x += b.vx; b.y += b.vy; b.life--;
+      let hit = b.life <= 0;
+
+      walls.forEach(w => {
+        if (b.x > w.x && b.x < w.x + w.w && b.y > w.y && b.y < w.y + w.h) {
+          hit = true;
+          spawnParticles(b.x, b.y, '#94a3b8', 4);
+        }
+      });
+
+      if (!hit && b.isPlayer) {
+        enemies.forEach((en, idx) => {
+          if (Math.hypot(b.x - en.x, b.y - en.y) < en.radius + 5) {
+            en.hp -= b.dmg;
+            hit = true;
+            spawnParticles(b.x, b.y, '#ef4444', 8);
+            if (en.hp <= 0) {
+              player.money += 150;
+              spawnParticles(en.x, en.y, '#f59e0b', 20);
+              enemies.splice(idx, 1);
+            }
+          }
+        });
+      } else if (!hit && !b.isPlayer) {
+        if (Math.hypot(b.x - player.x, b.y - player.y) < player.radius + 5) {
+          player.hp -= b.dmg * 0.65;
+          hit = true;
+          shake = 7;
+          spawnParticles(b.x, b.y, '#ef4444', 8);
+        }
+      }
+
+      if (hit) bullets.splice(i, 1);
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life--;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // HUD Update
+    document.getElementById('hp-bar').style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+    document.getElementById('money-label').innerText = `$${player.money}`;
+    document.getElementById('alive-label').innerText = stage === 'arena' ? `Tirik: ${enemies.length + 1}` : `Xavf: ${corridorType === 'scary' ? 'Yuqori' : 'Past'}`;
+
+    // Win/Lose check
+    if (player.hp <= 0) {
+      endGame(false);
+    } else if (stage === 'arena' && enemies.length === 0) {
+      endGame(true);
+    }
+  }
+
+  function endGame(won) {
+    stage = 'end';
+    document.getElementById('controls').style.display = 'none';
+    document.getElementById('end-screen').style.display = 'flex';
+    document.getElementById('end-title').innerText = won ? "🏆 SIZ CHEMPIONSIZ!" : "💀 HALOK BO‘LDINGIZ";
+    document.getElementById('end-title').style.color = won ? "#22c55e" : "#ef4444";
+    document.getElementById('end-desc').innerText = won
+      ? `Arenada barcha raqiblarni yo‘q qilib, $${player.money} bilan tirik chiqdingiz!`
+      : "Qopqon arenasida tirik qola olmadingiz. Yana urinib ko‘ring!";
+  }
+
+  function draw() {
+    ctx.fillStyle = '#07080a';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    const sx = (Math.random() - 0.5) * shake;
+    const sy = (Math.random() - 0.5) * shake;
+    ctx.translate(W / 2 - player.x + sx, H / 2 - player.y + sy);
+
+    // Floor Texture
+    ctx.fillStyle = floorPattern;
+    ctx.fillRect(-700, -700, 1400, 1400);
+
+    // Doors
+    doors.forEach(d => {
+      ctx.fillStyle = d.color;
+      ctx.shadowBlur = 18; ctx.shadowColor = d.color;
+      ctx.fillRect(d.x, d.y, d.w, d.h);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(d.label, d.x + d.w / 2, d.y - 8);
+    });
+
+    if (exitDoor) {
+      ctx.fillStyle = '#22c55e';
+      ctx.shadowBlur = 20; ctx.shadowColor = '#22c55e';
+      ctx.fillRect(exitDoor.x, exitDoor.y, exitDoor.w, exitDoor.h);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(exitDoor.label, exitDoor.x + exitDoor.w / 2, exitDoor.y - 8);
+    }
+
+    // Coins
+    coins.forEach(c => {
+      if (c.collected) return;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.shadowBlur = 10; ctx.shadowColor = '#f59e0b';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    });
+
+    // Walls with 3D depth effect
+    walls.forEach(w => {
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    });
+
+    // Monsters in Scary Corridor
+    monsters.forEach(m => {
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.shadowBlur = 20; ctx.shadowColor = '#ef4444';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      // Glowing red eyes
+      ctx.fillStyle = '#ff0000';
+      ctx.fillRect(m.x - 6, m.y - 4, 4, 4);
+      ctx.fillRect(m.x + 2, m.y - 4, 4, 4);
+    });
+
+    // Enemies in Arena
+    enemies.forEach(en => {
+      drawSoldier(en.x, en.y, en.angle, '#ef4444', en.weapon);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(en.x - 16, en.y - 26, (en.hp / en.maxHp) * 32, 4);
+    });
+
+    // Player
+    drawSoldier(player.x, player.y, player.angle, '#38bdf8', player.weapon);
+
+    // Bullets
+    bullets.forEach(b => {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = b.isPlayer ? '#fde047' : '#fb7185';
+      ctx.fill();
+    });
+
+    // Particles
+    particles.forEach(p => {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x, p.y, 3, 3);
+    });
+
+    // Toxic Gas Zone in Arena
+    if (stage === 'arena') {
+      ctx.beginPath();
+      ctx.arc(0, 0, zoneRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // Atmospheric Flashlight / Darkness Vignette
+    if (stage === 'corridor' && corridorType === 'scary') {
+      const grad = ctx.createRadialGradient(W/2, H/2, 65, W/2, H/2, 230);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.94)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawSoldier(x, y, angle, color, weapon) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    // Gun barrel
+    if (weapon) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(10, -3, weapon === 'ak47' ? 18 : 13, 6);
+    }
+
+    // Shoulders
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-10, -14, 20, 28, 6);
+    ctx.fill();
+
+    // Helmet / Head
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   function loop() {
     update();
     draw();
-    if (gameRunning) requestAnimationFrame(loop);
-  }
-
-  function shareResult() {
-    const text = `🔥 Men "Viloyatlar Arenasi"da ${winnerRegion} nomidan g‘alaba qozondim! O‘z viloyating uchun jangga kir!`;
-    if (tg) {
-      tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(text)}`);
-    } else {
-      alert(text);
-    }
+    requestAnimationFrame(loop);
   }
 </script>
 </body>
